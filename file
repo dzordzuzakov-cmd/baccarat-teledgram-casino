@@ -1,0 +1,386 @@
+import asyncio
+from aiohttp import web
+import aiohttp_jinja2
+import jinja2
+import os
+import json
+from pathlib import Path
+
+class BaccaratWebApp:
+    def __init__(self):
+        self.app = web.Application()
+        self.setup_routes()
+        self.setup_template_engine()
+        
+        # Данные пользователей (в реальном проекте - БД)
+        self.user_data = {}
+        
+        # Пакеты Stars
+        self.star_packages = {
+            1: {"label": "1 Star - Стартовый пакет", "price": 1, "emoji": "✨"},
+            50: {"label": "50 Stars - Игровой набор", "price": 50, "emoji": "🎯"},
+            100: {"label": "100 Stars - Профи режим", "price": 100, "emoji": "💎"},
+            500: {"label": "500 Stars - Высокая ставка", "price": 500, "emoji": "🏦"}
+        }
+
+    def setup_template_engine(self):
+        # Настройка шаблонизатора
+        templates_path = Path(__file__).parent / 'templates'
+        templates_path.mkdir(exist_ok=True)
+        
+        aiohttp_jinja2.setup(
+            self.app,
+            loader=jinja2.FileSystemLoader(str(templates_path))
+        )
+        
+        # Создаем основные шаблоны
+        self.create_templates()
+
+    def create_templates(self):
+        templates_path = Path(__file__).parent / 'templates'
+        
+        # Основной layout
+        with open(templates_path / 'layout.html', 'w', encoding='utf-8') as f:
+            f.write('''<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Baccarat Elite{% endblock %}</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a2e 50%, #16213e 100%);
+            color: #ffffff;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .header {
+            text-align: center;
+            padding: 40px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 40px;
+        }
+        
+        .logo {
+            font-size: 3rem;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            color: #888;
+            font-size: 1.2rem;
+            margin-bottom: 20px;
+        }
+        
+        .card {
+            background: rgba(255,255,255,0.05);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 30px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .packages-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+            margin: 40px 0;
+        }
+        
+        .package-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 15px;
+            padding: 30px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        
+        .package-card:hover {
+            transform: translateY(-5px);
+            border-color: #fff;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+        }
+        
+        .package-emoji {
+            font-size: 3rem;
+            margin-bottom: 15px;
+        }
+        
+        .package-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+        }
+        
+        .package-price {
+            font-size: 2rem;
+            font-weight: 700;
+            margin: 15px 0;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 25px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+        
+        .btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+        
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin: 40px 0;
+        }
+        
+        .feature-card {
+            background: rgba(255,255,255,0.02);
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        .feature-icon {
+            font-size: 2.5rem;
+            margin-bottom: 15px;
+        }
+        
+        .footer {
+            text-align: center;
+            padding: 40px 0;
+            color: #666;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            margin-top: 60px;
+        }
+        
+        .balance-display {
+            font-size: 1.5rem;
+            text-align: center;
+            margin: 20px 0;
+            color: #f5576c;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">🎰</div>
+            <h1>Baccarat Elite</h1>
+            <div class="subtitle">Элитный опыт азартных развлечений</div>
+        </div>
+        
+        {% block content %}{% endblock %}
+        
+        <div class="footer">
+            <p>© 2024 Baccarat Elite. Играйте ответственно.</p>
+            <p>Только для пользователей старше 18 лет</p>
+        </div>
+    </div>
+</body>
+</html>''')
+
+        # Главная страница
+        with open(templates_path / 'index.html', 'w', encoding='utf-8') as f:
+            f.write('''{% extends "layout.html" %}
+
+{% block title %}Baccarat Elite - Главная{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2 style="text-align: center; margin-bottom: 20px;">Добро пожаловать в мир элитного азарта</h2>
+    <p style="text-align: center; font-size: 1.2rem; color: #ccc; margin-bottom: 30px;">
+        Baccarat Elite — это премиальный опыт игры в баккарат, где каждая ставка становится историей
+    </p>
+    
+    <div class="balance-display">
+        💎 Ваш баланс: <span id="userBalance">0</span> Stars
+    </div>
+</div>
+
+<div class="features">
+    <div class="feature-card">
+        <div class="feature-icon">🎯</div>
+        <h3>Честная игра</h3>
+        <p>Прозрачная система с гарантированными выплатами и честными шансами</p>
+    </div>
+    <div class="feature-card">
+        <div class="feature-icon">⚡</div>
+        <h3>Мгновенные платежи</h3>
+        <p>Мгновенное пополнение через Telegram Stars без комиссий</p>
+    </div>
+    <div class="feature-card">
+        <div class="feature-icon">🛡️</div>
+        <h3>Безопасность</h3>
+        <p>Ваши данные и средства под максимальной защитой</p>
+    </div>
+</div>
+
+<div class="card">
+    <h2 style="text-align: center; margin-bottom: 30px;">Выберите пакет Stars</h2>
+    
+    <div class="packages-grid">
+        {% for amount, package in packages %}
+        <div class="package-card" onclick="selectPackage({{ amount }})">
+            <div class="package-emoji">{{ package.emoji }}</div>
+            <div class="package-title">{{ package.label }}</div>
+            <div class="package-price">{{ package.price }} Stars</div>
+            <button class="btn">Выбрать</button>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <h3 style="text-align: center; margin-bottom: 20px;">✨ От создателя</h3>
+    <p style="text-align: center; font-style: italic; color: #ccc; line-height: 1.8;">
+        "Каждая игра в баккарат — это не просто ставка, это искусство предвидения и тактики. 
+        Я создал эту платформу для тех, кто ценит элегантность азарта и стремится к совершенству. 
+        Помните: настоящий игрок знает, когда сделать ставку, а когда — насладиться моментом."
+    </p>
+    <p style="text-align: center; margin-top: 15px; color: #f5576c;">
+        — Основатель Baccarat Elite
+    </p>
+</div>
+
+<script>
+function selectPackage(amount) {
+    // Здесь будет интеграция с Telegram Payments
+    alert('Выбран пакет: ' + amount + ' Stars\\n\\nВ реальном приложении здесь откроется окно оплаты Telegram Stars');
+    
+    // Обновляем баланс (в демо-режиме)
+    const balanceElement = document.getElementById('userBalance');
+    const currentBalance = parseInt(balanceElement.textContent);
+    balanceElement.textContent = currentBalance + amount;
+    
+    // Показываем сообщение об успехе
+    showSuccessMessage(amount);
+}
+
+function showSuccessMessage(amount) {
+    const messages = {
+        1: '✨ Искра поддержки зажглась! Добро пожаловать в клуб.',
+        50: '🎯 Отличный выбор! Теперь у тебя есть серьёзный игровой капитал.',
+        100: '💎 Премиум статус активирован! Ты на пути к большим победам.',
+        500: '🏦 Легендарный вход! Ты устанавливаешь новые стандарты игры.'
+    };
+    
+    alert(messages[amount] || 'Пакет успешно активирован!');
+}
+</script>
+{% endblock %}''')
+
+    def setup_routes(self):
+        self.app.router.add_get('/', self.index)
+        self.app.router.add_post('/api/buy-stars', self.buy_stars)
+        self.app.router.add_get('/api/user/{user_id}', self.get_user_data)
+        self.app.router.add_static('/static/', Path(__file__).parent / 'static')
+
+    @aiohttp_jinja2.template('index.html')
+    async def index(self, request):
+        user_id = request.query.get('user_id', 'demo')
+        
+        if user_id not in self.user_data:
+            self.user_data[user_id] = {
+                'balance': 0,
+                'total_deposited': 0,
+                'joined_at': asyncio.get_event_loop().time()
+            }
+        
+        return {
+            'packages': self.star_packages.items(),
+            'user_data': self.user_data[user_id]
+        }
+
+    async def buy_stars(self, request):
+        data = await request.json()
+        user_id = data.get('user_id')
+        package_amount = data.get('amount')
+        
+        if user_id not in self.user_data:
+            self.user_data[user_id] = {
+                'balance': 0,
+                'total_deposited': 0,
+                'joined_at': asyncio.get_event_loop().time()
+            }
+        
+        if package_amount in self.star_packages:
+            package = self.star_packages[package_amount]
+            self.user_data[user_id]['balance'] += package_amount
+            self.user_data[user_id]['total_deposited'] += package_amount
+            
+            return web.json_response({
+                'success': True,
+                'new_balance': self.user_data[user_id]['balance'],
+                'message': f'Пакет {package["label"]} успешно активирован!'
+            })
+        
+        return web.json_response({
+            'success': False,
+            'message': 'Неверный пакет'
+        }, status=400)
+
+    async def get_user_data(self, request):
+        user_id = request.match_info['user_id']
+        
+        if user_id in self.user_data:
+            return web.json_response(self.user_data[user_id])
+        
+        return web.json_response({
+            'balance': 0,
+            'total_deposited': 0,
+            'joined_at': asyncio.get_event_loop().time()
+        })
+
+async def main():
+    web_app = BaccaratWebApp()
+    
+    runner = web.AppRunner(web_app.app)
+    await runner.setup()
+    
+    site = web.TCPSite(runner, 'localhost', 8080)
+    
+    print("🎰 Baccarat Elite Web App запущен!")
+    print("🌐 Откройте в браузере: http://localhost:8080")
+    print("💎 Доступны пакеты Stars: 1, 50, 100, 500")
+    print("🚀 Сервер работает...")
+    
+    await site.start()
+    
+    # Бесконечное ожидание
+    await asyncio.Event().wait()
+
+if __name__ == '__main__':
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("\n👋 Сервер остановлен")
